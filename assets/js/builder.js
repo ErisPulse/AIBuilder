@@ -1158,7 +1158,7 @@ async function runGeneration(requirement, onProgress, ctx, attachments, gen) {
             messages.push(pmsg);
             gen.conv.push(pmsg);
           }
-          onProgress({ type: "stream_end", aborted: true });
+          onProgress({ type: "stream_end", raw: run ? run.live.raw : "", aborted: true });
           onProgress({ type: "aborted" });
           return {
             files: { ...gen.files },
@@ -1170,11 +1170,11 @@ async function runGeneration(requirement, onProgress, ctx, attachments, gen) {
       }
       // 本条流式消息结束：把累计文本交给 UI 事件，清空在途状态
       const streamedRaw = run ? run.live.raw : "";
+      onProgress({ type: "stream_end", raw: streamedRaw });
       if (run) {
         run.live.raw = "";
         run.live.node = null;
       }
-      onProgress({ type: "stream_end", raw: streamedRaw });
 
       messages.push(assistantMsg);
       gen.conv.push(assistantMsg);
@@ -2745,6 +2745,8 @@ function bindChatActions() {
             if (visible) hideTyping(messagesEl);
           } else if (event.type === "delta") {
             if (!visible) return;
+            // 纯空白增量不建占位：工具调用与问题卡轮次不会留下头像光标
+            if (!run.live.raw.trim()) return;
             // 节点被切换/重渲染销毁后自动重建并回填累计文本
             if (!run.live.node || !run.live.node.isConnected) {
               const bubble = appendMessage(messagesEl, "bot", "");
@@ -2755,7 +2757,9 @@ function bindChatActions() {
               run.live.node = textEl;
             }
             run.live.node.textContent = run.live.raw;
-            scrollToBottom(messagesEl);
+            // 用户上滚回看时不强制跟随到底部
+            const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 140;
+            if (nearBottom) scrollToBottom(messagesEl);
           } else if (event.type === "stream_end") {
             if (visible && run.live.node) {
               const bubble = run.live.node.closest(".builder-msg");
@@ -3738,7 +3742,7 @@ function renderHistory(messagesEl) {
     : null;
   if (run) {
     showTyping(messagesEl);
-    if (run.live.raw && !run.live.node) {
+    if (run.live.raw.trim() && !run.live.node) {
       const bubble = appendMessage(messagesEl, "bot", "");
       bubble.classList.add("streaming");
       const textEl = document.createElement("div");
