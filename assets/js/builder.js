@@ -2358,6 +2358,12 @@ function mountQuestionCard(sessionId) {
     const r = runningGens.get(sessionId);
     const pending = r && r.pendingQ;
     if (r) r.pendingQ = null;
+    // 回显用户回答：模型侧经工具结果拿到，但聊天流里需要可见的用户消息
+    const echoed = qs
+      .map((q) => answers[q.key])
+      .filter((v) => v !== undefined && v !== null && String(v).trim() !== "")
+      .join("；");
+    if (echoed) appendMessage(messagesEl, "user", echoed);
     // 仅当仍是同一轮提问时才 resolve（重新挂载会创建新的卡片 Promise）
     if (pending) pending.resolve(answers);
     else resolve(answers);
@@ -2762,16 +2768,12 @@ function bindChatActions() {
             if (nearBottom) scrollToBottom(messagesEl);
           } else if (event.type === "stream_end") {
             if (visible && run.live.node) {
-              const bubble = run.live.node.closest(".builder-msg");
-              if (bubble) {
-                if (event.raw && event.raw.trim()) {
-                  bubble.classList.remove("streaming");
-                  bubble.innerHTML = renderMarkdown(event.raw);
-                  enhanceMarkdownContainer(bubble);
-                } else {
-                  bubble.remove();
-                }
+              const streamingMsg = run.live.node.closest(".builder-msg");
+              if (event.raw && event.raw.trim()) {
+                // 用 appendMessage 重建：与历史重渲染完全同构（markdown/增强/复制）
+                appendMessage(messagesEl, "bot", event.raw);
               }
+              if (streamingMsg) streamingMsg.remove();
               run.live.node = null;
             }
             if (visible && !event.aborted) showTyping(messagesEl);
